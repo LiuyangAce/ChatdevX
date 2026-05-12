@@ -114,6 +114,42 @@ def _analyze_graph(graph: Dict[str, Any], base_path: str, errors: List[str]) -> 
                 errors.append(
                     f"{base_path}.nodes[{i}].config.type must be 'config' or 'file'"
                 )
+        elif isinstance(n, dict) and n.get("type") == "hierarchical_orchestrator":
+            cfg = n.get("config") or {}
+            if not isinstance(cfg, dict):
+                errors.append(f"{base_path}.nodes[{i}].config must be object for hierarchical_orchestrator nodes")
+                continue
+            for j, sub_orch in enumerate(cfg.get("sub_orchestrators", []) or []):
+                if not isinstance(sub_orch, dict):
+                    errors.append(f"{base_path}.nodes[{i}].config.sub_orchestrators[{j}] must be object")
+                    continue
+                sub = sub_orch.get("subgraph") or {}
+                if not isinstance(sub, dict):
+                    errors.append(f"{base_path}.nodes[{i}].config.sub_orchestrators[{j}].subgraph must be object")
+                    continue
+                sg_type = sub.get("type")
+                if sg_type == "config":
+                    config_block = sub.get("config")
+                    if not isinstance(config_block, dict):
+                        errors.append(
+                            f"{base_path}.nodes[{i}].config.sub_orchestrators[{j}].subgraph.config must be object when type=config"
+                        )
+                        continue
+                    _analyze_graph(
+                        config_block,
+                        f"{base_path}.nodes[{i}].config.sub_orchestrators[{j}].subgraph.config",
+                        errors,
+                    )
+                elif sg_type == "file":
+                    file_block = sub.get("config")
+                    if not (isinstance(file_block, dict) and isinstance(file_block.get("path"), str)):
+                        errors.append(
+                            f"{base_path}.nodes[{i}].config.sub_orchestrators[{j}].subgraph.config.path must be string when type=file"
+                        )
+                else:
+                    errors.append(
+                        f"{base_path}.nodes[{i}].config.sub_orchestrators[{j}].subgraph.type must be 'config' or 'file'"
+                    )
 
 
 def check_workflow_structure(data: Any) -> List[str]:

@@ -16,6 +16,7 @@ from .node.memory import (
     SimpleMemoryConfig,
 )
 from .node.agent import AgentConfig, AgentRetryConfig
+from .node.hierarchical_orchestrator import HierarchicalOrchestratorConfig, SubOrchestratorConfig
 from .node.human import HumanConfig
 from .node.subgraph import SubgraphConfig
 from .node.node import EdgeLink, Node
@@ -43,6 +44,7 @@ __all__ = [
     "FileSourceConfig",
     "FunctionToolConfig",
     "GraphDefinition",
+    "HierarchicalOrchestratorConfig",
     "HumanConfig",
     "Mem0MemoryConfig",
     "MemoryAttachmentConfig",
@@ -52,6 +54,7 @@ __all__ = [
     "Node",
     "PassthroughConfig",
     "PythonRunnerConfig",
+    "SubOrchestratorConfig",
     "SubgraphConfig",
     "ThinkingConfig",
     "ToolingConfig",

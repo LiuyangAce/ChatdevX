@@ -1,0 +1,126 @@
+version: 0.4.0
+vars: {}
+graph:
+  id: hierarchical_orchestrator_demo
+  description: Hierarchical master orchestrator with math, knowledge, and verifier sub-orchestrators.
+  log_level: INFO
+  is_majority_voting: false
+  start: Master
+  end: Master
+  nodes:
+    - id: Master
+      type: hierarchical_orchestrator
+      config:
+        top_k: 3
+        disagreement_threshold: 0.45
+        enable_judge: true
+        trace: true
+        sub_orchestrators:
+          - id: math
+            role: Math reasoning sub-orchestrator for GSM-style arithmetic and word problems.
+            route_datasets: [gsm]
+            route_keywords: [calculate, equation, arithmetic, number, total, remain]
+            subgraph:
+              type: config
+              config:
+                id: math_solver_subgraph
+                start: MathSolver
+                end: MathSolver
+                nodes:
+                  - id: MathSolver
+                    type: agent
+                    config:
+                      provider: openai
+                      base_url: ${BASE_URL}
+                      api_key: ${API_KEY}
+                      name: ${MODEL_NAME}
+                      role: |
+                        You are a math sub-orchestrator. Solve the user's problem carefully.
+                        Return only JSON with these fields:
+                        answer, confidence, reasoning_summary, verifier_score, estimated_cost, status.
+                        For GSM-style tasks, answer must be the final numeric value only.
+                      params:
+                        temperature: 0.1
+                        max_tokens: 800
+                edges: []
+          - id: knowledge
+            role: Knowledge-choice sub-orchestrator for MMLU/SRDD-style multiple-choice questions.
+            route_datasets: [mmlu, srdd]
+            route_keywords: [choice, option, answer, subject, concept]
+            subgraph:
+              type: config
+              config:
+                id: knowledge_solver_subgraph
+                start: KnowledgeSolver
+                end: KnowledgeSolver
+                nodes:
+                  - id: KnowledgeSolver
+                    type: agent
+                    config:
+                      provider: openai
+                      base_url: ${BASE_URL}
+                      api_key: ${API_KEY}
+                      name: ${MODEL_NAME}
+                      role: |
+                        You are a knowledge and multiple-choice sub-orchestrator.
+                        Select the best answer from the choices when choices are present.
+                        Return only JSON with these fields:
+                        answer, confidence, reasoning_summary, verifier_score, estimated_cost, status.
+                        For MMLU/SRDD-style tasks, answer must be one uppercase option letter when possible.
+                      params:
+                        temperature: 0.1
+                        max_tokens: 800
+                edges: []
+          - id: verifier
+            role: Independent verification sub-orchestrator that checks candidate reasoning from scratch.
+            route_datasets: [gsm, mmlu, srdd]
+            route_keywords: [verify, check, critique, validate]
+            subgraph:
+              type: config
+              config:
+                id: verifier_subgraph
+                start: Verifier
+                end: Verifier
+                nodes:
+                  - id: Verifier
+                    type: agent
+                    config:
+                      provider: openai
+                      base_url: ${BASE_URL}
+                      api_key: ${API_KEY}
+                      name: ${MODEL_NAME}
+                      role: |
+                        You are a verifier sub-orchestrator. Solve independently and estimate answer reliability.
+                        Return only JSON with these fields:
+                        answer, confidence, reasoning_summary, verifier_score, estimated_cost, status.
+                      params:
+                        temperature: 0.0
+                        max_tokens: 800
+                edges: []
+          - id: judge
+            role: Judge sub-orchestrator used only when the master detects high disagreement.
+            route_datasets: [gsm, mmlu, srdd]
+            is_judge: true
+            subgraph:
+              type: config
+              config:
+                id: judge_subgraph
+                start: Judge
+                end: Judge
+                nodes:
+                  - id: Judge
+                    type: agent
+                    config:
+                      provider: openai
+                      base_url: ${BASE_URL}
+                      api_key: ${API_KEY}
+                      name: ${MODEL_NAME}
+                      role: |
+                        You are the final judge. Read the task and the candidate sub-orchestrator answers.
+                        Resolve disagreement and return only JSON with these fields:
+                        answer, confidence, reasoning_summary, verifier_score, estimated_cost, status.
+                      params:
+                        temperature: 0.0
+                        max_tokens: 800
+                edges: []
+  edges: []

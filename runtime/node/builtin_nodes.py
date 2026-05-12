@@ -2,6 +2,7 @@
 
 from entity.configs.node.agent import AgentConfig
 from entity.configs.node.human import HumanConfig
+from entity.configs.node.hierarchical_orchestrator import HierarchicalOrchestratorConfig
 from entity.configs.node.subgraph import (
     SubgraphConfig,
     SubgraphFileConfig,
@@ -15,6 +16,9 @@ from entity.configs.node.loop_counter import LoopCounterConfig
 from entity.configs.node.loop_timer import LoopTimerConfig
 from runtime.node.executor.agent_executor import AgentNodeExecutor
 from runtime.node.executor.human_executor import HumanNodeExecutor
+from runtime.node.executor.hierarchical_orchestrator_executor import (
+    HierarchicalOrchestratorNodeExecutor,
+)
 from runtime.node.executor.passthrough_executor import PassthroughNodeExecutor
 from runtime.node.executor.literal_executor import LiteralNodeExecutor
 from runtime.node.executor.python_executor import PythonNodeExecutor
@@ -55,6 +59,17 @@ register_node_type(
         context, subgraphs or {}
     ),
     summary="Embeds (through file path or inline config) and runs another named subgraph within the current workflow",
+)
+
+register_node_type(
+    "hierarchical_orchestrator",
+    config_cls=HierarchicalOrchestratorConfig,
+    executor_cls=HierarchicalOrchestratorNodeExecutor,
+    capabilities=NodeCapabilities(),
+    executor_factory=lambda context, subgraphs=None: HierarchicalOrchestratorNodeExecutor(
+        context, subgraphs or {}
+    ),
+    summary="Master orchestrator that routes a task to multiple sub-orchestrator subgraphs, runs them in parallel, and fuses weighted answers.",
 )
 
 register_node_type(

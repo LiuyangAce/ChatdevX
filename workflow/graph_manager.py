@@ -6,6 +6,7 @@ import copy
 from entity.configs import ConfigError, SubgraphConfig
 from entity.configs.edge.edge_condition import EdgeConditionConfig
 from entity.configs.base import extend_path
+from entity.configs.node.hierarchical_orchestrator import HierarchicalOrchestratorConfig
 from entity.configs.node.subgraph import SubgraphFileConfig, SubgraphInlineConfig
 from workflow.cycle_manager import CycleManager
 from workflow.subgraph_loader import load_subgraph_config
@@ -48,15 +49,46 @@ class GraphManager:
 
             if node_instance.node_type == "subgraph":
                 self._build_subgraph(node_id)
+            elif node_instance.node_type == "hierarchical_orchestrator":
+                self._build_hierarchical_subgraphs(node_id)
     
     def _build_subgraph(self, node_id: str) -> None:
         """Build a subgraph for the given node ID."""
-        from entity.graph_config import GraphConfig
-        from workflow.graph_context import GraphContext
-        
         subgraph_config_data = self.graph.nodes[node_id].as_config(SubgraphConfig)
         if not subgraph_config_data:
             return
+        self.graph.subgraphs[node_id] = self._build_subgraph_context(
+            subgraph_config_data,
+            graph_name=f"{self.graph.name}_{node_id}_subgraph",
+            context_path=f"subgraph[{node_id}]",
+        )
+
+    def _build_hierarchical_subgraphs(self, node_id: str) -> None:
+        """Build all child subgraphs owned by a hierarchical orchestrator node."""
+        config = self.graph.nodes[node_id].as_config(HierarchicalOrchestratorConfig)
+        if not config:
+            return
+
+        for sub_orchestrator in config.sub_orchestrators:
+            if not sub_orchestrator.subgraph:
+                continue
+            key = f"{node_id}:{sub_orchestrator.id}"
+            self.graph.subgraphs[key] = self._build_subgraph_context(
+                sub_orchestrator.subgraph,
+                graph_name=f"{self.graph.name}_{node_id}_{sub_orchestrator.id}_subgraph",
+                context_path=f"hierarchical_orchestrator[{node_id}].sub_orchestrators[{sub_orchestrator.id}]",
+            )
+
+    def _build_subgraph_context(
+        self,
+        subgraph_config_data: SubgraphConfig,
+        *,
+        graph_name: str,
+        context_path: str,
+    ) -> "GraphContext":
+        """Build a GraphContext from a subgraph config block."""
+        from entity.graph_config import GraphConfig
+        from workflow.graph_context import GraphContext
 
         parent_source = self.graph.config.get_source_path()
         subgraph_vars: Dict[str, Any] = {}
@@ -65,7 +97,7 @@ class GraphManager:
             inline_cfg = subgraph_config_data.as_config(SubgraphInlineConfig)
             if not inline_cfg:
                 raise ConfigError(
-                    f"Inline subgraph configuration missing for node '{node_id}'",
+                    f"Inline subgraph configuration missing at {context_path}",
                     subgraph_config_data.path,
                 )
             config_payload = copy.deepcopy(inline_cfg.graph)
@@ -74,7 +106,7 @@ class GraphManager:
             file_cfg = subgraph_config_data.as_config(SubgraphFileConfig)
             if not file_cfg:
                 raise ConfigError(
-                    f"File subgraph configuration missing for node '{node_id}'",
+                    f"File subgraph configuration missing at {context_path}",
                     subgraph_config_data.path,
                 )
             config_payload, subgraph_vars, source_path = load_subgraph_config(
@@ -83,7 +115,7 @@ class GraphManager:
             )
         else:
             raise ConfigError(
-                f"Unsupported subgraph configuration on node '{node_id}'",
+                f"Unsupported subgraph configuration at {context_path}",
                 subgraph_config_data.path,
             )
 
@@ -94,7 +126,7 @@ class GraphManager:
             config_payload,
             env_lookup=build_env_var_map(),
             vars_map=combined_vars,
-            path=f"subgraph[{node_id}]",
+            path=context_path,
         )
 
         if config_payload.get("log_level", None) is None:
@@ -102,7 +134,7 @@ class GraphManager:
 
         subgraph_config = GraphConfig.from_dict(
             config=config_payload,
-            name=f"{self.graph.name}_{node_id}_subgraph",
+            name=graph_name,
             output_root=self.graph.config.output_root,
             source_path=source_path,
             vars=combined_vars,
@@ -113,7 +145,7 @@ class GraphManager:
         subgraph_manager = GraphManager(subgraph)
         subgraph_manager.build_graph_structure()
 
-        self.graph.subgraphs[node_id] = subgraph
+        return subgraph
     
     def _initiate_edges(self) -> None:
         """Initialize edges and determine layers or cycle execution order."""
